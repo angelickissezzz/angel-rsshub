@@ -1,3 +1,4 @@
+
 import pMap from 'p-map';
 
 import type { Route } from '@/types';
@@ -24,19 +25,17 @@ export const route: Route = {
     maintainers: ['yana9i', 'Tsuyumi25'],
     url: 'jp.mercari.com',
     handler,
-    description: `::: warning
-此路由僅支援 \`jp.mercari.com\`，不支援 \`tw.mercari.com\` 和 \`hk.mercari.com\`。
-
-**注意：** 不同站點的查詢參數格式不同
-
-- 日本: \`keyword=シャツ&order=desc&sort=created_time&status=on_sale\`
-- 台灣: \`keyword=シャツ&sort=new&status=in-stock&availability=1\`
-
-:::`,
+    description: 'Mercari Japan advanced search with auction diagnostics.',
 };
 
-const sortMap = new Map([...Object.entries(MercariSort), ['created_time', MercariSort.create_time], ['num_likes', MercariSort.like]]);
+const sortMap = new Map([
+    ...Object.entries(MercariSort),
+    ['created_time', MercariSort.create_time],
+    ['num_likes', MercariSort.like],
+]);
+
 const orderMap = new Map(Object.entries(MercariOrder));
+
 const statusMap = new Map([
     ['on_sale', MercariStatus.onsale],
     ['sold_out|trading', MercariStatus.soldout],
@@ -57,17 +56,22 @@ function parseSearchQuery(queryString: string) {
             .filter((status) => status !== undefined) || [];
 
     const attributeIds = [
-        '7bd3eacc-ae45-4d73-bc57-a611c9432014', // 色
-        '47295d80-5839-4237-bbfc-deb44b4e7999', // 割引オプション
-        'f42ae390-04ff-46ea-808b-f5d97cb45db4', // サイズ
-        'd664efe3-ae5a-4824-b729-e789bf93aba9', // 出品形式
+        '7bd3eacc-ae45-4d73-bc57-a611c9432014',
+        '47295d80-5839-4237-bbfc-deb44b4e7999',
+        'f42ae390-04ff-46ea-808b-f5d97cb45db4',
+        'd664efe3-ae5a-4824-b729-e789bf93aba9',
     ];
 
     const attributes: Array<{ id: string; values: string[] }> = [];
+
     for (const id of attributeIds) {
         const values = params.get(id);
+
         if (values) {
-            attributes.push({ id, values: values.split(',') });
+            attributes.push({
+                id,
+                values: values.split(','),
+            });
         }
     }
 
@@ -81,20 +85,67 @@ function parseSearchQuery(queryString: string) {
         itemTypes: params
             .get('item_types')
             ?.split(',')
-            .map((type) => (type === 'mercari' ? 'ITEM_TYPE_MERCARI' : type === 'beyond' ? 'ITEM_TYPE_BEYOND' : type)),
+            .map((type) =>
+                type === 'mercari'
+                    ? 'ITEM_TYPE_MERCARI'
+                    : type === 'beyond'
+                      ? 'ITEM_TYPE_BEYOND'
+                      : type
+            ),
         attributes,
     };
 
-    return { keyword, sort, order, status: statusArray, options };
+    return {
+        keyword,
+        sort,
+        order,
+        status: statusArray,
+        options,
+    };
 }
 
 async function handler(ctx) {
     const queryString = ctx.req.param('query');
 
-    const { keyword, sort, order, status, options } = parseSearchQuery(queryString);
-    const searchItems = (await fetchSearchItems(sort, order, status, keyword, options)).items;
+    const { keyword, sort, order, status, options } =
+        parseSearchQuery(queryString);
 
-         const items = await pMap(         searchItems,         async (item) => {             const formatted = await cache.tryGet(                 `mercari:${item.id}:${item.updated}`,                 async () => formatItemDetail(await fetchItemDetail(item.id, item.itemType))             );              return {                 ...formatted,                 description: `${formatted.description ?? ''}                     <p>AUCTION_DATA: ${JSON.stringify(item.auction ?? null)}</p>                     <p>SEARCH_PRICE: ${item.price}</p>                     <p>SEARCH_STATUS: ${item.status}</p>`,             };         },         { concurrency: 3 }     );, (item) => cache.tryGet(`mercari:${item.id}:${item.updated}`, async () => formatItemDetail(await fetchItemDetail(item.id, item.itemType))), { concurrency: 3 });
+    const searchItems = (
+        await fetchSearchItems(sort, order, status, keyword, options)
+    ).items;
+
+    const items = await pMap(
+        searchItems,
+        async (item) => {
+            const formatted = await cache.tryGet(
+                `mercari:${item.id}:${item.updated}`,
+                async () => {
+                    const detail = await fetchItemDetail(
+                        item.id,
+                        item.itemType
+                    );
+
+                    return formatItemDetail(detail);
+                }
+            );
+
+            const auctionData = JSON.stringify(item.auction ?? null)
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;');
+
+            const diagnostics =
+                '<p>AUCTION_DATA: ' + auctionData + '</p>' +
+                '<p>SEARCH_PRICE: ' + item.price + '</p>' +
+                '<p>SEARCH_STATUS: ' + item.status + '</p>';
+
+            return {
+                ...formatted,
+                description: (formatted.description ?? '') + diagnostics,
+            };
+        },
+        { concurrency: 3 }
+    );
 
     return {
         title: `${keyword} の検索結果`,
