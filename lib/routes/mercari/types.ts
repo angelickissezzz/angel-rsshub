@@ -45,6 +45,7 @@ export interface ItemDetail {
     result: string;
     data: {
         id: string;
+        auction?: unknown;
         seller: {
             id: number;
             name: string;
