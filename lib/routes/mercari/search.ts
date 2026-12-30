@@ -94,7 +94,7 @@ async function handler(ctx) {
     const { keyword, sort, order, status, options } = parseSearchQuery(queryString);
     const searchItems = (await fetchSearchItems(sort, order, status, keyword, options)).items;
 
-    const items = await pMap(searchItems, (item) => cache.tryGet(`mercari:${item.id}:${item.updated}`, async () => formatItemDetail(await fetchItemDetail(item.id, item.itemType))), { concurrency: 3 });
+         const items = await pMap(         searchItems,         async (item) => {             const formatted = await cache.tryGet(                 `mercari:${item.id}:${item.updated}`,                 async () => formatItemDetail(await fetchItemDetail(item.id, item.itemType))             );              return {                 ...formatted,                 description: `${formatted.description ?? ''}                     <p>AUCTION_DATA: ${JSON.stringify(item.auction ?? null)}</p>                     <p>SEARCH_PRICE: ${item.price}</p>                     <p>SEARCH_STATUS: ${item.status}</p>`,             };         },         { concurrency: 3 }     );, (item) => cache.tryGet(`mercari:${item.id}:${item.updated}`, async () => formatItemDetail(await fetchItemDetail(item.id, item.itemType))), { concurrency: 3 });
 
     return {
         title: `${keyword} の検索結果`,
