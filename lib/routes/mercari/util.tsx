@@ -42,6 +42,9 @@ const renderItemDescription = (data: ItemDetail['data']) =>
     renderToString(
         <>
             <p> ¥{data.price} </p>
+            {data.auction && (
+    <pre>{JSON.stringify(data.auction, null, 2)}</pre>
+)}
             <p>
                 {data.photos?.map((photo) => (
                     <img src={photo} style="width:100%" />
@@ -397,7 +400,7 @@ const fetchItemDetail = (item_id: string, item_type: string, country_code?: stri
             include_offer_like_coupon_display: true,
             include_offer_coupon_display: true,
             include_item_attributes_sections: true,
-            include_auction: false,
+            include_auction: true,
         },
         'GET'
     );
